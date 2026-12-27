@@ -46,10 +46,26 @@ pub struct Connection {
 /// 连接并认证到 DBus session bus。
 /// 成功返回 Connection，失败返回 Err(errno)。
 pub fn connect_bus() -> Result[Connection, Int32] {
-  let bus_path = match session_bus_path() {
-    Some(path) => path
-    None => return Err(2) // ENOENT: no usable session bus address
+  match session_bus_path() {
+    Some(path) => connect_path(path)
+    None => Err(2) // ENOENT: no usable session bus address
   }
+}
+
+///|
+/// 连接并认证到指定地址的 DBus 总线（如 IBus 的私有总线、系统总线）。
+///
+/// `address` 是 D-Bus 地址字符串，与 `DBUS_SESSION_BUS_ADDRESS` 格式相同，
+/// 使用其中第一个 `unix:path=...`。
+pub fn connect_address(address : String) -> Result[Connection, Int32] {
+  match dbus_path_from_address(address) {
+    Some(path) => connect_path(path)
+    None => Err(2) // ENOENT
+  }
+}
+
+///|
+fn connect_path(bus_path : String) -> Result[Connection, Int32] {
   let path = @utf8.encode(bus_path)
   let fd = connect_unix(path)
   if fd < 0 {

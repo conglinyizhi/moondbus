@@ -120,6 +120,7 @@ fn main {
 | Function | Purpose |
 |---|---|
 | `connect_bus()` | Connect to the session bus and complete SASL authentication |
+| `connect_address(address)` | Same, for the bus at a given D-Bus address (e.g. IBus's private bus) |
 | `close(conn)` | Close the connection |
 | `send_raw(conn, bytes)` | Write raw bytes |
 | `recv_raw(conn, len)` | Read up to `len` bytes |
@@ -142,6 +143,7 @@ fn main {
 |---|---|
 | `build_method_call(...)` | Encode a `METHOD_CALL` |
 | `build_method_return(...)` | Encode a `METHOD_RETURN` reply |
+| `build_error(...)` | Encode an `ERROR` reply |
 | `parse_message(bytes)` | Decode type / serial / body |
 | `parse_header_fields(bytes)` | Decode path / interface / member / sender / … |
 | `read_dbus_string(body, off)` | Read a string out of a message body |
@@ -162,6 +164,10 @@ rolling nested structures error-prone. `Encoder` tracks that offset for you.
 | `array_with(align, f)` | Array; the callback writes elements at the right offset |
 | `struct_with(f)` | Struct (8-byte aligned) |
 | `align(n)` / `pos()` / `finish()` | Manual control |
+
+`Decoder` is the counterpart for reading message bodies: `byte` / `u32` / `bool` /
+`string` / `signature` / `align(n)`, plus `skip(signature)` to pass over values you
+don't need.
 
 Building `a{sv}` (a property dictionary):
 

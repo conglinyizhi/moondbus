@@ -24,6 +24,9 @@ const MSG_METHOD_CALL : Byte = 1
 ///|
 const MSG_METHOD_RETURN : Byte = 2
 
+///|
+const MSG_ERROR : Byte = 3
+
 // —— Header Field Code ——
 
 ///|
@@ -34,6 +37,9 @@ const FIELD_INTERFACE : Byte = 2
 
 ///|
 const FIELD_MEMBER : Byte = 3
+
+///|
+const FIELD_ERROR_NAME : Byte = 4
 
 ///|
 const FIELD_REPLY_SERIAL : Byte = 5
@@ -352,6 +358,41 @@ pub fn build_method_return(
   b.write_bytes(hf.to_bytes())
   align_buf(b, 8)
   b.write_bytes(body)
+  b.to_bytes()
+}
+
+///|
+/// 构造一条 ERROR 回复（消息体为错误描述字符串）。
+///
+/// 不认识的方法也应该回复错误（如 `org.freedesktop.DBus.Error.UnknownMethod`），
+/// 否则调用方会一直等到超时。
+pub fn build_error(
+  destination : String,
+  reply_serial : Int32,
+  error_name : String,
+  message : String,
+  serial : Int32,
+) -> Bytes {
+  let body = Buffer::Buffer()
+  put_string(body, message)
+  let b = Buffer::Buffer()
+  b.write_byte(0x6C) // little endian
+  b.write_byte(MSG_ERROR)
+  b.write_byte(0) // flags
+  b.write_byte(1) // version
+  put_u32(b, body.length())
+  put_u32(b, serial)
+  let hf = Buffer::Buffer()
+  put_field(hf, FIELD_ERROR_NAME, "s", error_name)
+  put_field_u32(hf, FIELD_REPLY_SERIAL, reply_serial)
+  if destination.length() > 0 {
+    put_field(hf, FIELD_DESTINATION, "s", destination)
+  }
+  put_field(hf, FIELD_SIGNATURE, "g", "s")
+  put_u32(b, hf.length())
+  b.write_bytes(hf.to_bytes())
+  align_buf(b, 8)
+  b.write_bytes(body.to_bytes())
   b.to_bytes()
 }
 

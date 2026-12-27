@@ -238,3 +238,76 @@ test "@src.Reply::make carries body and signature" {
   assert_eq(r.signature, "v")
   assert_true(r.body.length() > 0)
 }
+
+///|
+/// `Encoder` 写出的嵌套结构，`Decoder` 能跳过不关心的部分并读回其余的值。
+test "decoder round-trips nested values" {
+  let e = @src.Encoder::new()
+  e.variant_with("(sa{sv}sv)", fn(e) {
+    e.struct_with(fn(e) {
+      e.string("IBusText")
+      e.array_with(8, fn(e) {
+        e.struct_with(fn(e) {
+          e.string("key")
+          e.variant_with("(yad)", fn(e) {
+            e.struct_with(fn(e) {
+              e.byte(1)
+              e.array_with(8, fn(_) {  })
+            })
+          })
+        })
+      })
+      e.string("日本語")
+      e.variant_with("aai", fn(e) {
+        e.array_with(4, fn(e) { e.array_with(4, fn(e) { e.i32(7) }) })
+      })
+    })
+  })
+  e.u32(3)
+  e.bool(true)
+  let d = @src.Decoder::new(e.finish())
+  assert_eq(d.signature(), "(sa{sv}sv)")
+  d.align(8)
+  assert_eq(d.string(), "IBusText")
+  d.skip("a{sv}")
+  assert_eq(d.string(), "日本語")
+  d.skip("v")
+  assert_eq(d.u32(), 3)
+  assert_true(d.bool())
+
+  // 整个 variant 一次跳过
+  let d = @src.Decoder::new(e.finish())
+  d.skip("v")
+  assert_eq(d.u32(), 3)
+}
+
+///|
+test "decoder rejects truncated data and malformed signatures" {
+  let e = @src.Encoder::new()
+  e.string("hello")
+  let truncated = e.finish()[:6].to_owned()
+  assert_true(
+    (@src.Decoder::new(truncated).string() catch { _ => "error" }) == "error",
+  )
+  for signature in ["(s", "a", "?"] {
+    let rejected = try @src.Decoder::new(truncated).skip(signature) catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(rejected)
+  }
+}
+
+///|
+test "error reply carries reply serial and message" {
+  let raw = @src.build_error(
+    ":1.5", 42, "org.freedesktop.DBus.Error.UnknownMethod", "no such method", 7,
+  )
+  assert_eq(raw[1].to_int(), 3)
+  let fields = @src.parse_header_fields(raw)
+  assert_eq(fields.reply_serial, Some(42))
+  assert_eq(fields.destination, Some(":1.5"))
+  let message = @src.parse_message(raw).unwrap()
+  assert_eq(@src.Decoder::new(message.body).string(), "no such method")
+}
